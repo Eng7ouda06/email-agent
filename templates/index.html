@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Email Agent</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #0a0a0a; color: #fff; font-family: 'Segoe UI', sans-serif; padding: 30px 20px; max-width: 800px; margin: 0 auto; }
+        h1 { color: #00d4ff; font-size: 1.8rem; margin-bottom: 8px; }
+        p.sub { color: #888; margin-bottom: 25px; }
+        button { background: #00d4ff; color: #000; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 0.9rem; }
+        button:hover { background: #00b8d9; }
+        button.secondary { background: #1a1a2e; color: #00d4ff; border: 1px solid #00d4ff44; }
+        button.send-btn { background: #00c853; color: #000; }
+        .loading { color: #888; margin: 20px 0; }
+        .email-card { background: #111; border: 1px solid #ffffff11; border-radius: 12px; padding: 20px; margin-bottom: 15px; }
+        .email-card h3 { color: #fff; font-size: 1rem; margin-bottom: 5px; }
+        .email-card .from { color: #888; font-size: 0.85rem; margin-bottom: 12px; }
+        .email-card .summary { color: #ccc; font-size: 0.9rem; line-height: 1.5; margin-bottom: 15px; padding: 12px; background: #ffffff08; border-radius: 8px; border-left: 3px solid #00d4ff; }
+        .reply-box { margin-top: 15px; }
+        .reply-box textarea { width: 100%; background: #1a1a1a; border: 1px solid #333; color: #fff; padding: 12px; border-radius: 8px; font-size: 0.9rem; resize: vertical; min-height: 100px; outline: none; font-family: inherit; }
+        .reply-box textarea:focus { border-color: #00d4ff; }
+        .btn-row { display: flex; gap: 10px; margin-top: 10px; }
+        .status { color: #00c853; font-size: 0.85rem; margin-top: 8px; }
+    </style>
+</head>
+<body>
+    <h1>AI Email Agent</h1>
+    <p class="sub">Read, summarize, and reply to your emails with AI</p>
+
+    <button onclick="loadEmails()">Load Unread Emails</button>
+
+    <div id="content" style="margin-top: 25px;"></div>
+
+    <script>
+        async function loadEmails() {
+            const content = document.getElementById('content');
+            content.innerHTML = '<p class="loading">Loading and summarizing emails...</p>';
+            
+            const res = await fetch('/emails');
+            const emails = await res.json();
+            
+            if (emails.length === 0) {
+                content.innerHTML = '<p class="loading">No unread emails found.</p>';
+                return;
+            }
+
+            content.innerHTML = emails.map((email, i) => `
+                <div class="email-card" id="card-${i}">
+                    <h3>${email.subject}</h3>
+                    <div class="from">From: ${email.from}</div>
+                    <div class="summary">${email.summary}</div>
+                    <div class="btn-row">
+                        <button class="secondary" onclick="generateReply(${i}, '${email.id}', \`${escape(email.subject)}\`, \`${escape(email.from)}\`, \`${escape(email.body)}\`)">Generate Reply</button>
+                    </div>
+                    <div class="reply-box" id="reply-${i}" style="display:none;">
+                        <textarea id="reply-text-${i}"></textarea>
+                        <div class="btn-row">
+                            <button class="send-btn" onclick="sendReply(${i}, '${email.id}', \`${escape(email.subject)}\`, \`${escape(email.from)}\`)">Send Reply</button>
+                        </div>
+                        <div class="status" id="status-${i}"></div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function generateReply(i, emailId, subject, from, body) {
+            const replyBox = document.getElementById(`reply-${i}`);
+            const replyText = document.getElementById(`reply-text-${i}`);
+            replyBox.style.display = 'block';
+            replyText.value = 'Generating reply...';
+
+            const res = await fetch('/reply', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email_id: emailId, subject: unescape(subject), from: unescape(from), body: unescape(body) })
+            });
+            const data = await res.json();
+            replyText.value = data.reply;
+        }
+
+        async function sendReply(i, emailId, subject, from) {
+            const replyText = document.getElementById(`reply-text-${i}`).value;
+            const status = document.getElementById(`status-${i}`);
+            status.textContent = 'Sending...';
+
+            const res = await fetch('/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email_id: emailId, reply_text: replyText, subject: unescape(subject), from: unescape(from) })
+            });
+            const data = await res.json();
+            status.textContent = data.status === 'sent' ? '✓ Reply sent!' : 'Error sending reply';
+        }
+    </script>
+</body>
+</html>
